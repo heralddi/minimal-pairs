@@ -90,6 +90,16 @@ paradigm are in [examples/DATA.md](examples/DATA.md). The predictions and
 scores are synthetic illustrations of failure profiles reported in the
 literature; no model produced them.
 
+## A real run
+
+[RESULTS.md](RESULTS.md) applies the tool at benchmark scale: Kneser–Ney
+bigram and trigram baselines (from scratch in
+[`minimal_pairs/ngram.py`](src/minimal_pairs/ngram.py), still no
+dependencies) trained on WikiText-2 and scored on five BLiMP paradigms of
+1,000 pairs each, with `results/` holding the prediction files. The short
+version: at that training scale, lexical frequency beats grammar, and no
+global threshold turns the scores into usable binary judgments.
+
 ## Development
 
 ```bash
