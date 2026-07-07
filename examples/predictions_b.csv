@@ -1,0 +1,51 @@
+pair_id,category,sentence,label,prediction,score
+1,subject_verb_agreement,The keys to the cabinet are on the table.,1,1,-30.87
+1,subject_verb_agreement,The keys to the cabinet is on the table.,0,0,-34.95
+2,subject_verb_agreement,The author of the books is late.,1,1,-28.31
+2,subject_verb_agreement,The author of the books are late.,0,0,-30.66
+3,subject_verb_agreement,The pictures on the wall were crooked.,1,1,-32.60
+3,subject_verb_agreement,The pictures on the wall was crooked.,0,0,-36.72
+4,subject_verb_agreement,The bridge to the islands was closed.,1,1,-30.12
+4,subject_verb_agreement,The bridge to the islands were closed.,0,0,-31.55
+5,subject_verb_agreement,The recipe for the cookies calls for two eggs.,1,1,-35.66
+5,subject_verb_agreement,The recipe for the cookies call for two eggs.,0,0,-39.14
+6,reflexive_binding,The engineers blamed themselves for the delay.,1,1,-28.64
+6,reflexive_binding,The engineers blamed himself for the delay.,0,0,-31.71
+7,reflexive_binding,The actress praised herself after the show.,1,1,-29.08
+7,reflexive_binding,The actress praised himself after the show.,0,0,-32.75
+8,reflexive_binding,The senators defended themselves in court.,1,1,-30.96
+8,reflexive_binding,The senators defended himself in court.,0,0,-32.08
+9,reflexive_binding,The dancers trust themselves to finish on time.,1,1,-30.08
+9,reflexive_binding,The dancers trust herself to finish on time.,0,0,-33.51
+10,reflexive_binding,The children excused themselves at dinner.,1,1,-29.15
+10,reflexive_binding,The children excused himself at dinner.,0,0,-32.20
+11,npi_licensing,No student has ever failed this course.,1,1,-31.98
+11,npi_licensing,Every student has ever failed this course.,0,0,-34.14
+12,npi_licensing,The lawyers have not filed any motions this week.,1,1,-37.61
+12,npi_licensing,The lawyers have already filed any motions this week.,0,0,-39.02
+13,npi_licensing,None of the guests have arrived yet.,1,1,-27.31
+13,npi_licensing,All of the guests have arrived yet.,0,0,-30.88
+14,npi_licensing,Nobody heard anything during the meeting.,1,1,-24.91
+14,npi_licensing,Everybody heard anything during the meeting.,0,0,-27.36
+15,npi_licensing,Few members have ever objected to the policy.,1,1,-34.17
+15,npi_licensing,Most members have ever objected to the policy.,0,0,-35.49
+16,determiner_noun_agreement,This paper deserves a careful reading.,1,1,-27.48
+16,determiner_noun_agreement,These paper deserves a careful reading.,0,0,-30.24
+17,determiner_noun_agreement,That result surprised the reviewers.,1,0,-24.11
+17,determiner_noun_agreement,Those result surprised the reviewers.,0,0,-26.84
+18,determiner_noun_agreement,The editor revised several chapters last month.,1,1,-31.02
+18,determiner_noun_agreement,The editor revised several chapter last month.,0,0,-33.77
+19,determiner_noun_agreement,The teacher checked each answer twice.,1,1,-26.98
+19,determiner_noun_agreement,The teacher checked each answers twice.,0,0,-29.03
+20,determiner_noun_agreement,Every speaker received a badge.,1,1,-23.85
+20,determiner_noun_agreement,Every speakers received a badge.,0,0,-25.61
+21,that_trace,Who do you think called the office?,1,1,-29.85
+21,that_trace,Who do you think that called the office?,0,0,-32.51
+22,that_trace,Who did the manager say would lead the project?,1,1,-34.52
+22,that_trace,Who did the manager say that would lead the project?,0,1,-34.09
+23,that_trace,Which candidate did they believe won the debate?,1,1,-32.90
+23,that_trace,Which candidate did they believe that won the debate?,0,0,-36.35
+24,that_trace,Who does she suppose wrote the report?,1,1,-31.02
+24,that_trace,Who does she suppose that wrote the report?,0,0,-32.86
+25,that_trace,Who did the coach claim scored the winning goal?,1,1,-33.87
+25,that_trace,Who did the coach claim that scored the winning goal?,0,1,-33.55
