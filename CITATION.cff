@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+type: software
+title: "minimal-pairs: scoring and comparison of acceptability judgments on linguistic minimal pairs"
+authors:
+  - family-names: Di
+    given-names: Bao
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/heralddi/minimal-pairs"
+keywords:
+  - minimal pairs
+  - acceptability judgments
+  - language model evaluation
+  - BLiMP
+  - computational linguistics
