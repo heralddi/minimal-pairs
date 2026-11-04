@@ -1,0 +1,9 @@
+paradigm,order,n_pairs,whole_sentence_accuracy,critical_word_accuracy,critical_word_ties,difference_p,frequency_accuracy,frequency_agreement
+anaphor_number_agreement,2,1000,0.405,0.422,0,0.0263,0.393,0.911
+anaphor_number_agreement,3,1000,0.420,0.422,0,0.9242,0.393,0.911
+determiner_noun_agreement_1,2,1000,0.484,0.499,104,0.3104,0.459,0.806
+determiner_noun_agreement_1,3,1000,0.493,0.499,104,0.7236,0.459,0.806
+distractor_agreement_relational_noun,2,1000,0.425,0.380,53,0.0010,0.444,0.646
+distractor_agreement_relational_noun,3,1000,0.383,0.348,53,0.0398,0.444,0.448
+npi_present_1,2,1000,0.397,0.395,0,0.8145,0.417,0.932
+npi_present_1,3,1000,0.402,0.391,0,0.0737,0.417,0.928

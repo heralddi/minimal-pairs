@@ -29,6 +29,32 @@ def test_read_blimp_jsonl_yields_labeled_pairs(tmp_path):
     assert stimuli[2].pair_id == "anaphor_number_1"
 
 
+def test_read_blimp_jsonl_keeps_metadata_and_critical_words(tmp_path):
+    path = write_paradigm(
+        tmp_path,
+        [
+            {"UID": "determiner_noun_agreement_1", "pairID": "0", "field": "morphology",
+             "linguistics_term": "determiner_noun_agreement", "one_prefix_method": True,
+             "sentence_good": "Raymond is selling this sketch.",
+             "sentence_bad": "Raymond is selling this sketches.",
+             "one_prefix_prefix": "Raymond is selling this",
+             "one_prefix_word_good": "sketch", "one_prefix_word_bad": "sketches"},
+            {"UID": "wh_vs_that_with_gap", "pairID": "1", "field": "syntax",
+             "linguistics_term": "filler_gap_dependency", "one_prefix_method": False,
+             "sentence_good": "A lady has remembered who the actors conceal.",
+             "sentence_bad": "A lady has remembered that the actors conceal."},
+        ],
+    )
+    good, bad, wh_good, wh_bad = read_blimp_jsonl(path)
+    assert (good.category, good.field, good.linguistics_term, good.blimp_pair_id) == (
+        "determiner_noun_agreement_1", "morphology", "determiner_noun_agreement", "0",
+    )
+    assert good.prefix == bad.prefix == "Raymond is selling this"
+    assert (good.critical_word, bad.critical_word) == ("sketch", "sketches")
+    assert (wh_good.category, wh_good.blimp_pair_id) == ("wh_vs_that_with_gap", "1")
+    assert (wh_good.prefix, wh_good.critical_word, wh_bad.critical_word) == (None, None, None)
+
+
 def test_read_blimp_jsonl_rejects_empty_file(tmp_path):
     path = tmp_path / "empty.jsonl"
     path.write_text("")

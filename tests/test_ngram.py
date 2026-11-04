@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from minimal_pairs.ngram import KneserNeyLM, tokenize
+from minimal_pairs.ngram import EOS, KneserNeyLM, count_phrases, tokenize, wikitext_sentences
 
 CORPUS = [
     "the cat sat on the mat".split(),
@@ -18,12 +18,47 @@ def fitted(order=3):
     return model
 
 
-def test_tokenize_matches_wikitext_conventions():
+def test_tokenize_detaches_punctuation_and_contractions():
     assert tokenize("The editor doesn't approve, does she?") == [
         "the", "editor", "does", "n't", "approve", ",", "does", "she", "?",
     ]
     assert tokenize("It's the dog's toy.") == ["it", "'s", "the", "dog", "'s", "toy", "."]
     assert tokenize("the <unk> was closed") == ["the", "<unk>", "was", "closed"]
+
+
+WIKITEXT = [
+    " \n",
+    " = Valkyria Chronicles III = \n",
+    " \n",
+    " It sold 1 @,@ 000 copies at 3 @.@ 5 dollars . It is a role @-@ playing game ! Is it ? Yes \n",
+    " = = Gameplay = = \n",
+    " It was released in 1994 @,@ \n",
+    " The editor doesn 't approve , does she ? \n",
+]
+
+
+def test_wikitext_sentences_skip_headings_and_split_paragraphs():
+    assert list(wikitext_sentences(WIKITEXT)) == [
+        "It sold 1,000 copies at 3.5 dollars .",
+        "It is a role-playing game !",
+        "Is it ?",
+        "Yes",
+        "It was released in 1994,",
+        "The editor doesn't approve , does she ?",
+    ]
+
+
+def test_wikitext_sentences_tokenize_like_plain_text():
+    *_, sentence = wikitext_sentences(WIKITEXT)
+    assert tokenize(sentence) == tokenize("The editor doesn't approve, does she?")
+
+
+def test_count_phrases_counts_within_sentences():
+    counts = count_phrases(CORPUS, [("the", "cat"), ("cat",), ("mat", "the"), ()])
+    assert counts[("the", "cat")] == 3
+    assert counts[("cat",)] == 3
+    assert counts[("mat", "the")] == 0  # only across a sentence boundary
+    assert counts[()] == 0
 
 
 @pytest.mark.parametrize("order", [2, 3])
@@ -40,6 +75,22 @@ def test_frequent_continuation_outscores_rare_one():
     high, _ = model.logprob("the cat".split())
     low, _ = model.logprob("the rug".split())
     assert high > low  # "the cat" occurs three times, "the rug" never
+
+
+@pytest.mark.parametrize("order", [2, 3])
+def test_word_logprob_follows_the_chain_rule(order):
+    model = fitted(order)
+    tokens = "the dog sat on the mat".split()
+    sentence, _ = model.logprob(tokens)
+    prefix, word, rest = tokens[:2], tokens[2:4], tokens[4:]
+    pieces = (
+        model.word_logprob([], prefix)
+        + model.word_logprob(prefix, word)
+        + model.word_logprob(prefix + word, [*rest, EOS])
+    )
+    assert pieces == pytest.approx(sentence)
+    # no end-of-sentence term unless asked for
+    assert model.word_logprob([], tokens) > sentence
 
 
 def test_oov_tokens_score_as_unknown():

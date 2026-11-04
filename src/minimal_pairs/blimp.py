@@ -2,7 +2,9 @@
 
 BLiMP ships each paradigm as JSON lines with sentence_good / sentence_bad
 fields. This module turns scored paradigms into rows of the CSV schema that
-`minimal-pairs score` consumes.
+`minimal-pairs score` consumes, and keeps each record's metadata: UID,
+field, linguistics_term, pairID and, where one_prefix_method is set, the
+shared prefix and the two critical words.
 """
 
 from __future__ import annotations
@@ -15,10 +17,22 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Stimulus:
+    """One sentence of a BLiMP pair; category is the paradigm's UID.
+
+    For paradigms with one_prefix_method, the two sentences of a pair share
+    prefix and differ in the word that follows it, critical_word; both are
+    None for other paradigms.
+    """
+
     pair_id: str
     category: str
     sentence: str
     label: int
+    field: str | None = None
+    linguistics_term: str | None = None
+    blimp_pair_id: str | None = None
+    prefix: str | None = None
+    critical_word: str | None = None
 
 
 def read_blimp_jsonl(path: Path) -> list[Stimulus]:
@@ -28,8 +42,21 @@ def read_blimp_jsonl(path: Path) -> list[Stimulus]:
             record = json.loads(line)
             paradigm = record.get("UID", path.stem)
             pair_id = f"{paradigm}_{i}"
-            stimuli.append(Stimulus(pair_id, paradigm, record["sentence_good"], 1))
-            stimuli.append(Stimulus(pair_id, paradigm, record["sentence_bad"], 0))
+            one_prefix = record.get("one_prefix_method", False)
+            for label, member in ((1, "good"), (0, "bad")):
+                stimuli.append(
+                    Stimulus(
+                        pair_id,
+                        paradigm,
+                        record[f"sentence_{member}"],
+                        label,
+                        field=record.get("field"),
+                        linguistics_term=record.get("linguistics_term"),
+                        blimp_pair_id=record.get("pairID"),
+                        prefix=record["one_prefix_prefix"] if one_prefix else None,
+                        critical_word=record[f"one_prefix_word_{member}"] if one_prefix else None,
+                    )
+                )
     if not stimuli:
         raise ValueError(f"{path.name}: no records")
     return stimuli

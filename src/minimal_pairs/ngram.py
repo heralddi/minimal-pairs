@@ -15,10 +15,12 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 
 _CONTRACTION = re.compile(r"'(s|re|ve|ll|d|m)\b")
 _PUNCT = re.compile(r"([^\sa-z0-9'])")
+_SENTENCE_END = re.compile(r"(?<= [.?!]) ")
+_WIKITEXT_UNDO = ((" @-@ ", "-"), (" @,@ ", ","), (" @.@ ", "."), ("n 't", "n't"))
 
 BOS = "<s>"
 EOS = "</s>"
@@ -28,17 +30,55 @@ UNK = "<unk>"
 def tokenize(text: str) -> list[str]:
     """Lowercase and split text, detaching punctuation and contractions.
 
-    Contractions come apart the way WikiText tokenizes them ("does n't",
-    "it 's"), so models trained on WikiText and evaluated on plain text see
-    the same tokens. A literal "<unk>" in the input survives as one token —
-    it is this module's unknown symbol, and corpora such as WikiText contain
-    it verbatim.
+    Contractions come apart as in the Penn Treebank ("does n't", "it 's").
+    WikiText splits "it 's" the same way but writes "doesn 't", which
+    wikitext_sentences rejoins, so models trained on WikiText and evaluated
+    on plain text see the same tokens. A literal "<unk>" in the input
+    survives as one token — it is this module's unknown symbol, and corpora
+    such as WikiText contain it verbatim.
     """
     text = text.lower().replace(UNK, "\x00")
     text = text.replace("n't", " n't")
     text = _CONTRACTION.sub(r" '\1", text)
     text = _PUNCT.sub(r" \1 ", text)
     return [UNK if token == "\x00" else token for token in text.split()]
+
+
+def wikitext_sentences(lines: Iterable[str]) -> Iterator[str]:
+    """Split WikiText lines into sentences, skipping headings.
+
+    WikiText stores one paragraph per line and puts section headings on lines
+    of their own (" = = Gameplay = = "). Training on whole lines would take
+    sentence-boundary statistics from paragraph and heading boundaries, so
+    headings are dropped and each paragraph is split after the sentence-final
+    tokens " . ", " ? " and " ! ". The @-@ / @,@ / @.@ escapes for hyphens and
+    number separators are undone and negative contractions ("doesn 't") are
+    rejoined, so the text tokenizes the way evaluation sentences do.
+    """
+    for line in lines:
+        text = line
+        for escaped, plain in _WIKITEXT_UNDO:
+            text = text.replace(escaped, plain)
+        text = text.strip()
+        if not text or (text.startswith("= ") and text.endswith(" =")):
+            continue
+        yield from _SENTENCE_END.split(text)
+
+
+def count_phrases(
+    sentences: Iterable[list[str]], phrases: Iterable[tuple[str, ...]]
+) -> Counter[tuple[str, ...]]:
+    """How often each token sequence in phrases occurs within a sentence."""
+    wanted = {phrase for phrase in phrases if phrase}
+    lengths = {len(phrase) for phrase in wanted}
+    counts: Counter[tuple[str, ...]] = Counter()
+    for sentence in sentences:
+        for n in lengths:
+            for i in range(len(sentence) - n + 1):
+                gram = tuple(sentence[i : i + n])
+                if gram in wanted:
+                    counts[gram] += 1
+    return counts
 
 
 class KneserNeyLM:
@@ -119,6 +159,19 @@ class KneserNeyLM:
         for i in range(self.order - 1, len(ids)):
             total += math.log(self._prob(ids[i - self.order + 1 : i + 1]))
         return total, len(ids) - (self.order - 1)
+
+    def word_logprob(self, prefix: list[str], word: list[str]) -> float:
+        """Natural-log probability of the tokens of a word right after a
+        sentence-initial prefix: the chain-rule sum over the word's tokens,
+        with no end-of-sentence term."""
+        if not self.vocab:
+            raise ValueError("model is not fitted")
+        ids = [self._bos] * (self.order - 1)
+        ids += [self.vocab.get(token, self._unk) for token in [*prefix, *word]]
+        total = 0.0
+        for i in range(len(ids) - len(word), len(ids)):
+            total += math.log(self._prob(ids[i - self.order + 1 : i + 1]))
+        return total
 
     def _prob(self, gram: list[int]) -> float:
         base, d = self._base, self.discount

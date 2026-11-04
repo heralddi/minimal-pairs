@@ -1,0 +1,13 @@
+paradigm,order,n_pairs,global_threshold,global_pair_consistency,paradigm_threshold,paradigm_pair_consistency
+anaphor_number_agreement,2,1000,-3.9443,0.004,-6.0913,0.042
+anaphor_number_agreement,3,1000,-4.0821,0.004,-6.2291,0.046
+determiner_noun_agreement_1,2,1000,-3.9443,0.000,-5.9472,0.065
+determiner_noun_agreement_1,3,1000,-4.0821,0.001,-7.0735,0.068
+distractor_agreement_relational_noun,2,1000,-3.9443,0.011,-4.5614,0.024
+distractor_agreement_relational_noun,3,1000,-4.0821,0.011,-4.6612,0.022
+npi_present_1,2,1000,-3.9443,0.001,-5.7136,0.041
+npi_present_1,3,1000,-4.0821,0.001,-5.0610,0.014
+wh_vs_that_with_gap,2,1000,-3.9443,0.000,-9.9132,0.000
+wh_vs_that_with_gap,3,1000,-4.0821,0.000,-9.8260,0.000
+overall,2,5000,-3.9443,0.003,,0.034
+overall,3,5000,-4.0821,0.003,,0.030
