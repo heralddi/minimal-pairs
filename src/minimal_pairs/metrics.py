@@ -11,24 +11,28 @@ Two evaluation protocols from the targeted-evaluation literature:
 
 Metric definitions and the relationship between the protocols are laid out
 in the README. The two sentences in a pair share a frame, so the pair, not
-the sentence, is the independent unit in all resampling below.
+the sentence, is the independent unit in the interval and the permutation
+test below.
 """
 
 from __future__ import annotations
 
+import math
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from statistics import mean, quantiles
+from statistics import NormalDist, mean
 
 from minimal_pairs.data import Pair
 
 OVERALL = "overall"
 
-# Below this many pairs a percentile-bootstrap interval is dominated by the
-# handful of attainable resamples, so no interval is reported.
-MIN_PAIRS_FOR_CI = 10
+# Up to this many non-zero differences the permutation test is exact over
+# every sign pattern; above it the patterns are sampled.
+MAX_EXACT_NONZERO = 20
+
+_Z95 = NormalDist().inv_cdf(0.975)
 
 
 @dataclass(frozen=True)
@@ -38,8 +42,8 @@ class Summary:
     item_accuracy: float
     pair_consistency: float
     consistency_gap: float
-    gap_ci_low: float | None
-    gap_ci_high: float | None
+    gap_ci_low: float
+    gap_ci_high: float
     forced_choice_accuracy: float | None
     both_accepted: float
     both_rejected: float
@@ -86,32 +90,58 @@ def _forced_choice_rate(pairs: Sequence[Pair]) -> float | None:
     return _rate(outcomes)
 
 
-def bootstrap_gap_ci(
-    pairs: Sequence[Pair], samples: int, rng: random.Random
-) -> tuple[float, float]:
-    """95% percentile-bootstrap interval for the consistency gap.
+def wilson_interval(successes: int, n: int) -> tuple[float, float]:
+    """95% Wilson score interval for the binomial proportion successes / n.
 
-    Resamples whole pairs with replacement. The gap lives on [0, 1], so the
-    interval is asymmetric near 0 and its coverage approximate; it flags
-    when a gap could plausibly be resampling noise.
+    Unlike the normal-approximation interval, it stays inside [0, 1] and does
+    not shrink to a point when the proportion is 0 or 1.
     """
-    if samples < 100:
-        raise ValueError("bootstrap needs at least 100 samples for a stable interval")
-    gaps = sorted(_gap([rng.choice(pairs) for _ in pairs]) for _ in range(samples))
-    cuts = quantiles(gaps, n=40, method="inclusive")  # cut points every 2.5%
-    return cuts[0], cuts[-1]
+    if n < 1:
+        raise ValueError("need at least one trial")
+    if not 0 <= successes <= n:
+        raise ValueError("successes must be between 0 and n")
+    p = successes / n
+    z2 = _Z95 * _Z95
+    denominator = 1 + z2 / n
+    center = (p + z2 / (2 * n)) / denominator
+    half_width = _Z95 * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denominator
+    # at 0 and n successes the bounds are exactly 0 and 1; the formula misses
+    # them by rounding error
+    low = 0.0 if successes == 0 else center - half_width
+    high = 1.0 if successes == n else center + half_width
+    return low, high
 
 
 def paired_permutation_p(diffs: Sequence[float], permutations: int, rng: random.Random) -> float:
     """Two-sided sign-flip permutation test on per-pair metric differences.
 
     Under the null that the two models are exchangeable on each pair, the sign
-    of each difference is arbitrary. Monte Carlo estimate with add-one
-    smoothing, so the smallest reportable p is 1 / (permutations + 1).
+    of each difference is arbitrary. Zero differences do not change the
+    statistic, so with m non-zero differences there are 2^m sign patterns.
+    For m up to MAX_EXACT_NONZERO the p-value is exact over all of them, and
+    the smallest attainable p is 2 / 2^m. Above that it is a Monte Carlo
+    estimate with add-one smoothing, so the smallest reportable p is
+    1 / (permutations + 1).
     """
     if permutations < 1:
         raise ValueError("need at least 1 permutation")
     observed = abs(mean(diffs))
+    nonzero = [d for d in diffs if d != 0]
+    if len(nonzero) <= MAX_EXACT_NONZERO:
+        # Null distribution of the sum, built one difference at a time; sign
+        # patterns that reach the same partial sum are counted together.
+        sums: Counter[float] = Counter({0.0: 1})
+        for d in nonzero:
+            step: Counter[float] = Counter()
+            for total, patterns in sums.items():
+                step[total + d] += patterns
+                step[total - d] += patterns
+            sums = step
+        n = len(diffs)
+        hits = sum(
+            patterns for total, patterns in sums.items() if abs(total) / n >= observed - 1e-12
+        )
+        return hits / 2 ** len(nonzero)
     hits = sum(
         abs(mean(d if rng.random() < 0.5 else -d for d in diffs)) >= observed - 1e-12
         for _ in range(permutations)
@@ -119,23 +149,21 @@ def paired_permutation_p(diffs: Sequence[float], permutations: int, rng: random.
     return (hits + 1) / (permutations + 1)
 
 
-def summarize(pairs: Sequence[Pair], bootstrap_samples: int = 1000, seed: int = 7) -> list[Summary]:
+def summarize(pairs: Sequence[Pair]) -> list[Summary]:
     """Per-category summaries plus an overall row, categories sorted by name.
 
-    Confidence intervals are omitted for groups smaller than
-    MIN_PAIRS_FOR_CI; forced-choice accuracy is omitted when any pair in the
-    group lacks scores.
+    The consistency gap is half the proportion of split pairs (both members
+    accepted or both rejected), so its interval is the 95% Wilson interval for
+    that proportion, halved. Forced-choice accuracy is omitted when any pair in
+    the group lacks scores.
     """
-    rng = random.Random(seed)
     groups = sorted(_by_category(pairs).items())
     groups.append((OVERALL, list(pairs)))
 
     rows = []
     for category, members in groups:
-        if len(members) >= MIN_PAIRS_FOR_CI:
-            ci_low, ci_high = bootstrap_gap_ci(members, bootstrap_samples, rng)
-        else:
-            ci_low, ci_high = None, None
+        split = sum(p.both_accepted or p.both_rejected for p in members)
+        ci_low, ci_high = wilson_interval(split, len(members))
         rows.append(
             Summary(
                 category=category,
@@ -143,8 +171,8 @@ def summarize(pairs: Sequence[Pair], bootstrap_samples: int = 1000, seed: int = 
                 item_accuracy=_rate(p.item_accuracy for p in members),
                 pair_consistency=_rate(p.consistent for p in members),
                 consistency_gap=_gap(members),
-                gap_ci_low=ci_low,
-                gap_ci_high=ci_high,
+                gap_ci_low=ci_low / 2,
+                gap_ci_high=ci_high / 2,
                 forced_choice_accuracy=_forced_choice_rate(members),
                 both_accepted=_rate(p.both_accepted for p in members),
                 both_rejected=_rate(p.both_rejected for p in members),

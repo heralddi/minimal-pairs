@@ -65,7 +65,7 @@ every metric the tool reports:
   acceptable NPI sentence (pair 13, `both_rejected`).
 - Model B fixes six of A's failed pairs and regresses on one (pair 17), a
   difference large enough to look meaningful on inspection but not large
-  enough to reach significance on 25 pairs (overall p ≈ 0.13).
+  enough to reach significance on 25 pairs (overall p = 0.125).
 - The `score` columns are fabricated log-probabilities, roughly scaled by
   sentence length. On pairs 13 and 21 for A and pair 17 for B, the ranking is
   correct while the binary judgments are not, so forced-choice accuracy and

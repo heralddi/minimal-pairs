@@ -21,8 +21,6 @@ def main(argv: list[str] | None = None) -> None:
     score = sub.add_parser("score", help="per-category summary of one model's predictions")
     score.add_argument("predictions", type=Path)
     score.add_argument("--output", type=Path, help="write CSV here instead of stdout")
-    score.add_argument("--bootstrap-samples", type=int, default=1000)
-    score.add_argument("--seed", type=int, default=7)
 
     comp = sub.add_parser("compare", help="paired comparison of two models on the same pairs")
     comp.add_argument("predictions_a", type=Path)
@@ -35,7 +33,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         if args.command == "score":
             pairs = build_pairs(read_items(args.predictions))
-            rows = summarize(pairs, bootstrap_samples=args.bootstrap_samples, seed=args.seed)
+            rows = summarize(pairs)
         else:
             pairs_a = build_pairs(read_items(args.predictions_a))
             pairs_b = build_pairs(read_items(args.predictions_b))
@@ -53,6 +51,10 @@ def write_rows(rows: list[Summary] | list[Comparison], output: Path | None) -> N
         for key, value in record.items():
             if value is None:
                 record[key] = ""
+            elif key.endswith("_p") and value < 0.00005:
+                # an exact p can be as small as 2/2^20, which four decimals
+                # would print as 0.0000
+                record[key] = f"{value:.1e}"
             elif isinstance(value, float):
                 # p-values get an extra digit so the Monte Carlo floor of
                 # 1/(permutations+1) does not print as 0.000

@@ -4,12 +4,12 @@ import pytest
 
 from minimal_pairs.data import Item, Pair, align_pairs
 from minimal_pairs.metrics import (
-    MIN_PAIRS_FOR_CI,
+    MAX_EXACT_NONZERO,
     OVERALL,
-    bootstrap_gap_ci,
     compare,
     paired_permutation_p,
     summarize,
+    wilson_interval,
 )
 
 
@@ -34,39 +34,48 @@ def test_summarize_sorts_categories_and_appends_overall():
     assert [row.category for row in summarize(pairs)] == ["a", "b", OVERALL]
 
 
-def test_summarize_is_deterministic_for_a_seed():
-    pairs = [make_pair(str(i), bad_pred=i % 2) for i in range(15)]
-    assert summarize(pairs, seed=11) == summarize(pairs, seed=11)
-
-
-def test_ci_suppressed_below_min_pairs():
-    small = [make_pair(str(i), category="small") for i in range(MIN_PAIRS_FOR_CI - 1)]
-    large = [
-        make_pair(str(i), category="large", bad_pred=i % 2)
-        for i in range(100, 100 + MIN_PAIRS_FOR_CI)
+def test_gap_is_half_the_split_pair_rate():
+    pairs = [
+        make_pair("1"),  # consistent
+        make_pair("2", bad_pred=1),  # both accepted
+        make_pair("3", good_pred=0),  # both rejected
+        make_pair("4", good_pred=0, bad_pred=1),  # both judgments reversed
     ]
-    by_category = {row.category: row for row in summarize(small + large)}
-    assert by_category["small"].gap_ci_low is None
-    assert by_category["large"].gap_ci_low is not None
-    assert by_category[OVERALL].gap_ci_low is not None
+    overall = summarize(pairs)[-1]
+    assert overall.consistency_gap == (overall.both_accepted + overall.both_rejected) / 2 == 0.25
 
 
-def test_bootstrap_ci_brackets_the_gap():
-    pairs = [make_pair(str(i), bad_pred=1 if i < 8 else 0) for i in range(20)]
-    gap = 8 / 20 * 0.5
-    low, high = bootstrap_gap_ci(pairs, samples=500, rng=random.Random(3))
-    assert low <= gap <= high
-    assert low > 0.0
+@pytest.mark.parametrize(
+    ("successes", "n", "low", "high"),
+    [(0, 20, 0.0, 0.161125), (8, 20, 0.218807, 0.613418), (20, 20, 0.838875, 1.0)],
+)
+def test_wilson_interval_matches_reference_values(successes, n, low, high):
+    assert wilson_interval(successes, n) == pytest.approx((low, high), abs=1e-6)
 
 
-def test_bootstrap_ci_is_degenerate_when_every_pair_is_consistent():
-    pairs = [make_pair(str(i)) for i in range(20)]
-    assert bootstrap_gap_ci(pairs, samples=100, rng=random.Random(0)) == (0.0, 0.0)
-
-
-def test_bootstrap_rejects_too_few_samples():
+def test_wilson_interval_rejects_impossible_counts():
     with pytest.raises(ValueError):
-        bootstrap_gap_ci([make_pair("1")], samples=50, rng=random.Random(0))
+        wilson_interval(0, 0)
+    with pytest.raises(ValueError):
+        wilson_interval(6, 5)
+
+
+def test_gap_interval_is_the_halved_wilson_interval_for_every_group():
+    small = [make_pair(f"s{i}", category="small", bad_pred=1 if i < 4 else 0) for i in range(5)]
+    large = [make_pair(f"l{i}", category="large", bad_pred=1 if i < 8 else 0) for i in range(20)]
+    by_category = {row.category: row for row in summarize(small + large)}
+    for category, split, n in [("small", 4, 5), ("large", 8, 20), (OVERALL, 12, 25)]:
+        row = by_category[category]
+        low, high = wilson_interval(split, n)
+        assert (row.gap_ci_low, row.gap_ci_high) == pytest.approx((low / 2, high / 2))
+        assert row.gap_ci_low < row.consistency_gap < row.gap_ci_high
+
+
+def test_gap_interval_is_not_degenerate_when_every_pair_is_consistent():
+    pairs = [make_pair(str(i)) for i in range(20)]
+    overall = summarize(pairs)[-1]
+    assert overall.consistency_gap == overall.gap_ci_low == 0.0
+    assert overall.gap_ci_high == pytest.approx(0.161125 / 2, abs=1e-6)
 
 
 def test_forced_choice_uses_strict_inequality():
@@ -98,14 +107,36 @@ def test_permutation_p_small_for_a_consistent_advantage():
     assert p < 0.01
 
 
+def test_permutation_p_is_exact_for_five_equal_sign_differences():
+    # 2 of the 32 sign patterns are as extreme as the observed one; zero
+    # differences do not change that
+    for diffs in ([1.0] * 5, [1.0] * 5 + [0.0] * 20):
+        for seed in (0, 1):
+            p = paired_permutation_p(diffs, permutations=10, rng=random.Random(seed))
+            assert p == 2 / 32
+
+
+def test_permutation_p_counts_every_pattern_at_least_as_extreme():
+    # six -1 and one +1: sums of absolute value 5 or 7 occur in 16 of 128 patterns
+    p = paired_permutation_p([-1.0] * 6 + [1.0], permutations=10, rng=random.Random(0))
+    assert p == 16 / 128
+
+
+def test_permutation_p_samples_above_the_exact_limit():
+    diffs = [1.0] * (MAX_EXACT_NONZERO + 1)
+    p = paired_permutation_p(diffs, permutations=200, rng=random.Random(0))
+    assert p == 1 / 201  # none of 200 sampled patterns is as extreme; add-one smoothing
+    assert paired_permutation_p(diffs[:-1], 200, random.Random(0)) == 2 / 2**MAX_EXACT_NONZERO
+
+
 def test_compare_reports_paired_deltas():
     pairs_a = [make_pair(str(i), bad_pred=1 if i < 3 else 0) for i in range(12)]
     pairs_b = [make_pair(str(i)) for i in range(12)]
     overall = compare(align_pairs(pairs_a, pairs_b), permutations=2000)[-1]
     assert overall.pair_consistency_delta == pytest.approx(-0.25)
     assert overall.item_accuracy_delta == pytest.approx(-0.125)
-    # three same-sign differences: exact two-sided p is 0.25
-    assert 0.15 < overall.pair_consistency_p < 0.35
+    # three same-sign differences: exact two-sided p is 2/8
+    assert overall.pair_consistency_p == 0.25
     assert overall.forced_choice_delta is None
 
 

@@ -26,12 +26,14 @@ def test_score_example_a(capsys):
     assert overall["forced_choice_accuracy"] == "0.760"
     assert overall["both_accepted"] == "0.280"
     assert overall["both_rejected"] == "0.040"
-    assert overall["gap_ci_low"] != ""
+    # 8 of 25 pairs split: Wilson interval (0.172, 0.516), halved
+    assert (overall["gap_ci_low"], overall["gap_ci_high"]) == ("0.086", "0.258")
 
     that_trace = by_category["that_trace"]
     assert that_trace["pair_consistency"] == "0.200"
     assert that_trace["forced_choice_accuracy"] == "0.400"
-    assert that_trace["gap_ci_low"] == ""  # only 5 pairs, no interval
+    # 4 of 5 pairs split: Wilson interval (0.376, 0.964), halved
+    assert (that_trace["gap_ci_low"], that_trace["gap_ci_high"]) == ("0.188", "0.482")
 
     # rate columns stay float-formatted even when a group is at 0 or 1
     perfect = by_category["determiner_noun_agreement"]
@@ -57,8 +59,10 @@ def test_compare_examples(capsys):
     overall = {row["category"]: row for row in rows}["overall"]
     assert overall["pair_consistency_delta"] == "-0.200"
     assert overall["forced_choice_delta"] == "-0.160"
-    # six fixes against one regression on 25 pairs: exact two-sided p is 0.125
-    assert 0.10 < float(overall["pair_consistency_p"]) < 0.16
+    # six fixes against one regression on 25 pairs: exact two-sided p is 16/128
+    assert overall["pair_consistency_p"] == "0.1250"
+    # five pairs per category allow no p below 2/32
+    assert min(float(row["pair_consistency_p"]) for row in rows[:-1]) >= 2 / 32
 
 
 def test_displayed_deltas_match_displayed_operands(tmp_path, capsys):
@@ -81,6 +85,20 @@ def test_displayed_deltas_match_displayed_operands(tmp_path, capsys):
     assert overall["pair_consistency_a"] == "0.002"
     assert overall["pair_consistency_b"] == "0.003"
     assert overall["pair_consistency_delta"] == "-0.001"
+
+
+def test_small_exact_p_does_not_print_as_zero(tmp_path, capsys):
+    # A consistent on 20 pairs where B accepts both members: exact p is 2/2^20
+    rows_a = [f"{i},c,good {i},1,1\n{i},c,bad {i},0,0\n" for i in range(20)]
+    rows_b = [f"{i},c,good {i},1,1\n{i},c,bad {i},0,1\n" for i in range(20)]
+    file_a, file_b = tmp_path / "a.csv", tmp_path / "b.csv"
+    header = "pair_id,category,sentence,label,prediction\n"
+    file_a.write_text(header + "".join(rows_a))
+    file_b.write_text(header + "".join(rows_b))
+
+    overall = run_cli(capsys, "compare", str(file_a), str(file_b))[-1]
+    assert overall["pair_consistency_p"] == "1.9e-06"
+    assert float(overall["pair_consistency_p"]) == pytest.approx(2 / 2**20, rel=0.05)
 
 
 def test_bad_input_exits_with_message(tmp_path):
