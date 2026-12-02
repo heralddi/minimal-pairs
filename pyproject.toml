@@ -9,7 +9,7 @@ description = "Scoring and comparison of acceptability judgments on linguistic m
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Herald Bao Di" }]
+authors = [{ name = "Herald Di" }]
 requires-python = ">=3.10"
 keywords = [
     "minimal pairs",
